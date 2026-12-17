@@ -34,11 +34,13 @@
       - hands
       - legs
       organs:
+        # DS14-start: restore full metabolism organs for Ancestor
         lungs: OrganAnimalLungs
         stomach: OrganAnimalStomach
         liver: OrganAnimalLiver
         heart: OrganAnimalHeart
         kidneys: OrganAnimalKidneys
+        # DS14-end
     hands:
       part: HandsAnimal
     legs:

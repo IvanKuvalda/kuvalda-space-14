@@ -6,8 +6,10 @@
     torso:
       part: TorsoAnimal
       organs:
+        # DS14-start: restore full metabolism organs
         lungs: OrganAnimalLungs
         stomach: OrganAnimalStomach
         liver: OrganAnimalLiver
         heart: OrganAnimalHeart
         kidneys: OrganAnimalKidneys
+        # DS14-end

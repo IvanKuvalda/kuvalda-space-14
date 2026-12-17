@@ -1,5 +1,6 @@
 using Content.Shared.FixedPoint;
 using Robust.Shared.Serialization;
+// DS14: removed unused System.Linq import
 
 namespace Content.Shared.Chemistry.Reagent;
 
@@ -95,6 +96,7 @@ public partial struct ReagentId : IEquatable<ReagentId>
         var hash = 17;
         unchecked
         {
+            // DS14-start: avoid Data?.Count/Data ?? [] allocations/branching in hot path
             if (Data != null)
             {
                 foreach (var data in Data)
@@ -102,6 +104,7 @@ public partial struct ReagentId : IEquatable<ReagentId>
                     hash = hash * 23 + data.GetHashCode();
                 }
             }
+            // DS14-end
         }
 
         return HashCode.Combine(Prototype, hash);

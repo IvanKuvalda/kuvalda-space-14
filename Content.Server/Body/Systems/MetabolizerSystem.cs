@@ -47,8 +47,8 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
     private readonly PriorityQueue<ScheduledMetabolizer, TimeSpan> _scheduledMetabolizers = new();
     private readonly List<EntityUid> _rescheduleMetabolizers = [];
     private readonly List<ReagentQuantity> _reagentScratch = [];
-    // One exclusion event per solution entity per tick: every organ of a body
-    // reads the same bloodstream solution and used to re-raise the event.
+    // DS14-start: one exclusion event per solution entity per tick: every organ
+    // of a body reads the same bloodstream solution and used to re-raise the event.
     private readonly Dictionary<EntityUid, List<ReagentId>> _exclusionCache = new();
     // DS14-end
 
@@ -252,12 +252,14 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
         // like alphabetical order or insertion order mattering for processing
         _random.Shuffle(_reagentScratch);
 
+        // DS14-start: normalize the nullable solution entity once the early-outs above passed.
         var isDead = _mobStateSystem.IsDead(solutionEntityUid);
         var actualEntity = ent.Comp2?.Body ?? solutionEntityUid;
         var metabolismGroups = ent.Comp1.MetabolismGroups;
         var solutionChanged = false;
 
         var reagents = 0;
+        // DS14-end
         foreach (var (reagent, quantity) in _reagentScratch) // DS14
         {
             if (!_prototypeManager.TryIndex<ReagentPrototype>(reagent.Prototype, out var proto))
@@ -326,6 +328,7 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
                         continue;
 
                     // See if conditions apply
+                    // DS14: soln is already non-null after early-outs.
                     if (effect.Conditions != null && !CanMetabolizeEffect(actualEntity, ent, soln, effect.Conditions))
                         continue;
 
@@ -345,6 +348,7 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
                             _entityEffects.ApplyEffect(ent, effect, scale);
                             break;
                         case AdjustReagent:
+                            // DS14: soln is already non-null after early-outs.
                             _entityEffects.ApplyEffect(soln, effect, scale);
                             break;
                         default:
@@ -377,8 +381,10 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
             }
         }
 
+        // DS14-start: batching owns the final UpdateChemicals call now.
         _reagentScratch.Clear();
         return solutionChanged;
+        // DS14-end
     }
 
     private readonly record struct ScheduledMetabolizer(EntityUid Uid, uint Token); // DS14

@@ -17,7 +17,7 @@
       organs:
         stomach: OrganAnimalStomach
 
-# DS14: full anatomy for animals that players can possess (VimPilot) and
+# DS14-start: full anatomy for animals that players can possess (VimPilot) and
 # unique pets. Generic livestock/fauna keep the stripped Animal body above.
 - type: body
   id: AnimalFull
@@ -40,6 +40,7 @@
       - feet
     feet:
       part: FeetAnimal
+# DS14-end
 
 - type: body
   id: Mouse

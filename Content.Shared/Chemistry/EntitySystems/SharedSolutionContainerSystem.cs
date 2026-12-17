@@ -299,7 +299,7 @@ public abstract partial class SharedSolutionContainerSystem : EntitySystem
         return reagentQuantity;
     }
 
-
+    // DS14-start
     /// <summary>
     ///     DS14: postpone the expensive part of <see cref="UpdateChemicals"/> while a
     ///     caller performs several mutations on the same solution. Reaction
@@ -331,6 +331,7 @@ public abstract partial class SharedSolutionContainerSystem : EntitySystem
         if (shouldFlush && Exists(soln))
             UpdateChemicals(soln);
     }
+    // DS14-end
 
     /// <summary>
     /// Dirties a solution entity that has been modified and prompts updates to chemical reactions and overflow state.
@@ -344,7 +345,7 @@ public abstract partial class SharedSolutionContainerSystem : EntitySystem
     /// <param name="mixerComponent"></param>
     public void UpdateChemicals(Entity<SolutionComponent> soln, bool needsReactionsProcessing = true, ReactionMixerComponent? mixerComponent = null)
     {
-        // DS14: batched callers flush once at the end of the batch. Remember the
+        // DS14-start: batched callers flush once at the end of the batch. Remember the
         // request so effect-driven mutations are not silently dropped when the
         // batch owner itself did not change the solution.
         if (soln.Comp.DeferredUpdateDepth > 0)
@@ -352,6 +353,7 @@ public abstract partial class SharedSolutionContainerSystem : EntitySystem
             soln.Comp.DeferredUpdatePending = true;
             return;
         }
+        // DS14-end
 
         Dirty(soln);
 

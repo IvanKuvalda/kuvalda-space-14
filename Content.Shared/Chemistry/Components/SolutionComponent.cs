@@ -20,6 +20,7 @@ public sealed partial class SolutionComponent : Component
     [DataField, AutoNetworkedField]
     public Solution Solution = new();
 
+    // DS14-start
     /// <summary>
     ///     DS14: nesting depth for callers that need to mutate a solution several
     ///     times before reactions, appearance and change events are refreshed.
@@ -34,4 +35,5 @@ public sealed partial class SolutionComponent : Component
     ///     that change back to the batch owner.
     /// </summary>
     internal bool DeferredUpdatePending;
+    // DS14-end
 }
