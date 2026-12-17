@@ -1,6 +1,5 @@
 using Content.Shared.FixedPoint;
 using Robust.Shared.Serialization;
-using System.Linq;
 
 namespace Content.Shared.Chemistry.Reagent;
 
@@ -50,10 +49,27 @@ public partial struct ReagentId : IEquatable<ReagentId>
         if (other.Data == null)
             return false;
 
-        if (Data.Except(other.Data).Any() || other.Data.Except(Data).Any() || Data.Count != other.Data.Count)
+        // DS14-start: LINQ Except allocated two hash sets and two iterators for every
+        // reagent comparison. Reagent data lists are tiny (usually 0-2 entries), so a
+        // direct two-way scan is both allocation-free and faster. Keep the original
+        // order-insensitive, duplicate-sensitive semantics.
+        if (Data.Count != other.Data.Count)
             return false;
 
+        foreach (var data in Data)
+        {
+            if (!other.Data.Contains(data))
+                return false;
+        }
+
+        foreach (var data in other.Data)
+        {
+            if (!Data.Contains(data))
+                return false;
+        }
+
         return true;
+        // DS14-end
     }
 
     public bool Equals(string prototype, List<ReagentData>? otherData = null)
@@ -79,9 +95,9 @@ public partial struct ReagentId : IEquatable<ReagentId>
         var hash = 17;
         unchecked
         {
-            if (Data?.Count != 0)
+            if (Data != null)
             {
-                foreach (var data in Data ?? [])
+                foreach (var data in Data)
                 {
                     hash = hash * 23 + data.GetHashCode();
                 }

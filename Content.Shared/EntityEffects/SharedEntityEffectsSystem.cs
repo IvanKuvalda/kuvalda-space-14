@@ -139,7 +139,9 @@ public sealed partial class SharedEntityEffectsSystem : EntitySystem, IEntityEff
         if (!effect.Scaling)
             scale = Math.Min(scale, 1f);
 
-        if (effect.Impact is { } level)
+        // DS14: interpolating entity names and coordinates is expensive and the
+        // manager drops the log entirely when admin logging is disabled.
+        if (effect.Impact is { } level && _adminLog.Enabled)
         {
             _adminLog.Add(
                 effect.LogType,

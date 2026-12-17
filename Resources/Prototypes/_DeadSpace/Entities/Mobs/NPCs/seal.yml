@@ -99,6 +99,9 @@
 - type: entity
   parent: [BaseMobSeal, SimpleMobBase]
   id: MobSeal
+  components:
+  - type: Body
+    prototype: AnimalFull # DS14: VimPilot seal metabolizes again
 
 - type: entity
   parent: MobSeal

@@ -4,6 +4,8 @@
   id: MobGorillaLargo
   description: Cargo's pet, participated in the first revolution. He seems to have an 'I love Mom' tattoo.
   components:
+    - type: Body
+      prototype: AnimalFull # DS14: Largo metabolizes again
     - type: Sprite
       drawdepth: Mobs
       layers:

@@ -301,6 +301,38 @@ public abstract partial class SharedSolutionContainerSystem : EntitySystem
 
 
     /// <summary>
+    ///     DS14: postpone the expensive part of <see cref="UpdateChemicals"/> while a
+    ///     caller performs several mutations on the same solution. Reaction
+    ///     processing, overflow checks, appearance refresh and change events all
+    ///     run once when the batch ends. Mutations themselves are immediate, so
+    ///     conditions reading the solution during the batch still see them.
+    /// </summary>
+    public void BeginSolutionUpdateBatch(Entity<SolutionComponent> soln)
+    {
+        soln.Comp.DeferredUpdateDepth++;
+    }
+
+    /// <summary>
+    ///     DS14: end a batch started by <see cref="BeginSolutionUpdateBatch"/>.
+    ///     <paramref name="flush"/> covers changes made directly by the batch
+    ///     owner; updates requested through this system are flushed as well.
+    /// </summary>
+    public void EndSolutionUpdateBatch(Entity<SolutionComponent> soln, bool flush)
+    {
+        if (soln.Comp.DeferredUpdateDepth <= 0)
+            return;
+
+        soln.Comp.DeferredUpdateDepth--;
+        if (soln.Comp.DeferredUpdateDepth != 0)
+            return;
+
+        var shouldFlush = flush || soln.Comp.DeferredUpdatePending;
+        soln.Comp.DeferredUpdatePending = false;
+        if (shouldFlush && Exists(soln))
+            UpdateChemicals(soln);
+    }
+
+    /// <summary>
     /// Dirties a solution entity that has been modified and prompts updates to chemical reactions and overflow state.
     /// Should be invoked whenever a solution entity is modified.
     /// </summary>
@@ -312,6 +344,15 @@ public abstract partial class SharedSolutionContainerSystem : EntitySystem
     /// <param name="mixerComponent"></param>
     public void UpdateChemicals(Entity<SolutionComponent> soln, bool needsReactionsProcessing = true, ReactionMixerComponent? mixerComponent = null)
     {
+        // DS14: batched callers flush once at the end of the batch. Remember the
+        // request so effect-driven mutations are not silently dropped when the
+        // batch owner itself did not change the solution.
+        if (soln.Comp.DeferredUpdateDepth > 0)
+        {
+            soln.Comp.DeferredUpdatePending = true;
+            return;
+        }
+
         Dirty(soln);
 
         var (uid, comp) = soln;

@@ -6,4 +6,8 @@
     torso:
       part: TorsoAnimal
       organs:
+        lungs: OrganAnimalLungs
         stomach: OrganAnimalStomach
+        liver: OrganAnimalLiver
+        heart: OrganAnimalHeart
+        kidneys: OrganAnimalKidneys

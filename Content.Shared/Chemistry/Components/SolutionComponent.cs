@@ -19,4 +19,19 @@ public sealed partial class SolutionComponent : Component
     /// </summary>
     [DataField, AutoNetworkedField]
     public Solution Solution = new();
+
+    /// <summary>
+    ///     DS14: nesting depth for callers that need to mutate a solution several
+    ///     times before reactions, appearance and change events are refreshed.
+    ///     Runtime only, intentionally not networked or serialized.
+    /// </summary>
+    internal int DeferredUpdateDepth;
+
+    /// <summary>
+    ///     DS14: set when a batched caller asked for <c>UpdateChemicals</c> while
+    ///     the update was deferred. Needed because effects such as AdjustReagent
+    ///     mutate the solution through the container system and do not report
+    ///     that change back to the batch owner.
+    /// </summary>
+    internal bool DeferredUpdatePending;
 }

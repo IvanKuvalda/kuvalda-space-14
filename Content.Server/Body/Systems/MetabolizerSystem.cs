@@ -47,6 +47,9 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
     private readonly PriorityQueue<ScheduledMetabolizer, TimeSpan> _scheduledMetabolizers = new();
     private readonly List<EntityUid> _rescheduleMetabolizers = [];
     private readonly List<ReagentQuantity> _reagentScratch = [];
+    // One exclusion event per solution entity per tick: every organ of a body
+    // reads the same bloodstream solution and used to re-raise the event.
+    private readonly Dictionary<EntityUid, List<ReagentId>> _exclusionCache = new();
     // DS14-end
 
     public override void Initialize()
@@ -111,6 +114,7 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
         // DS14-start
         var curTime = _gameTiming.CurTime;
         _rescheduleMetabolizers.Clear();
+        _exclusionCache.Clear(); // DS14
 
         while (_scheduledMetabolizers.TryPeek(out var scheduled, out var nextUpdate) && nextUpdate <= curTime)
         {
@@ -158,6 +162,11 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
 
     private void TryMetabolize(Entity<MetabolizerComponent, OrganComponent?, SolutionContainerManagerComponent?> ent)
     {
+        // DS14-start: nothing to do without groups or the RemoveEmpty cleanup.
+        if (ent.Comp1.MetabolismGroups is null && !ent.Comp1.RemoveEmpty)
+            return;
+        // DS14-end
+
         _organQuery.Resolve(ent, ref ent.Comp2, logMissing: false);
 
         // First step is get the solution we actually care about
@@ -194,34 +203,61 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
             return;
         }
 
-        // DS14-start
-        if (ent.Comp1.MetabolismGroups is null && !ent.Comp1.RemoveEmpty)
-            return;
+        // DS14-start: a metabolism tick can touch the same solution many times
+        // (effects such as AdjustReagent plus one removal per reagent). Batch the
+        // reactions/appearance/change events into a single refresh at the end.
+        var solutionChanged = false;
+        _solutionContainerSystem.BeginSolutionUpdateBatch(soln.Value);
+        try
+        {
+            solutionChanged = MetabolizeSolution(ent, soln.Value, solution, solutionEntityUid.Value);
+        }
+        finally
+        {
+            _solutionContainerSystem.EndSolutionUpdateBatch(soln.Value, solutionChanged);
+        }
+        // DS14-end
+    }
 
+    /// <summary>
+    ///     DS14: actual reagent pass, split out of <see cref="TryMetabolize"/> so the
+    ///     solution update can be batched around it. Returns whether the solution changed.
+    /// </summary>
+    private bool MetabolizeSolution(
+        Entity<MetabolizerComponent, OrganComponent?, SolutionContainerManagerComponent?> ent,
+        Entity<SolutionComponent> soln,
+        Solution solution,
+        EntityUid solutionEntityUid)
+    {
         // Copy the solution do not edit the original solution list.
         _reagentScratch.Clear();
         _reagentScratch.AddRange(solution.Contents);
 
         List<ReagentId>? excludedReagents = null;
-        if (_bloodstreamQuery.HasComp(solutionEntityUid.Value))
+        if (_bloodstreamQuery.HasComp(solutionEntityUid))
         {
-            // Collect blood reagents for filtering only on bloodstream solution entities.
-            var ev = new MetabolismExclusionEvent();
-            RaiseLocalEvent(solutionEntityUid.Value, ref ev);
-            excludedReagents = ev.Reagents;
+            // DS14-start: all organs of a body share the same solution, so raise
+            // the exclusion event once per tick per solution instead of once per organ.
+            if (!_exclusionCache.TryGetValue(solutionEntityUid, out excludedReagents))
+            {
+                var ev = new MetabolismExclusionEvent();
+                RaiseLocalEvent(solutionEntityUid, ref ev);
+                excludedReagents = ev.Reagents;
+                _exclusionCache[solutionEntityUid] = excludedReagents;
+            }
+            // DS14-end
         }
 
         // randomize the reagent list so we don't have any weird quirks
         // like alphabetical order or insertion order mattering for processing
         _random.Shuffle(_reagentScratch);
 
-        bool isDead = _mobStateSystem.IsDead(solutionEntityUid.Value);
-        var actualEntity = ent.Comp2?.Body ?? solutionEntityUid.Value;
+        var isDead = _mobStateSystem.IsDead(solutionEntityUid);
+        var actualEntity = ent.Comp2?.Body ?? solutionEntityUid;
         var metabolismGroups = ent.Comp1.MetabolismGroups;
         var solutionChanged = false;
-        // DS14-end
 
-        int reagents = 0;
+        var reagents = 0;
         foreach (var (reagent, quantity) in _reagentScratch) // DS14
         {
             if (!_prototypeManager.TryIndex<ReagentPrototype>(reagent.Prototype, out var proto))
@@ -290,7 +326,7 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
                         continue;
 
                     // See if conditions apply
-                    if (effect.Conditions != null && !CanMetabolizeEffect(actualEntity, ent, soln.Value, effect.Conditions))
+                    if (effect.Conditions != null && !CanMetabolizeEffect(actualEntity, ent, soln, effect.Conditions))
                         continue;
 
                     ApplyEffect(effect);
@@ -309,7 +345,7 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
                             _entityEffects.ApplyEffect(ent, effect, scale);
                             break;
                         case AdjustReagent:
-                            _entityEffects.ApplyEffect(soln.Value, effect, scale);
+                            _entityEffects.ApplyEffect(soln, effect, scale);
                             break;
                         default:
                             _entityEffects.ApplyEffect(actualEntity, effect, scale);
@@ -341,12 +377,8 @@ public sealed partial class MetabolizerSystem : SharedMetabolizerSystem
             }
         }
 
-        // DS14-start
         _reagentScratch.Clear();
-
-        if (solutionChanged)
-            _solutionContainerSystem.UpdateChemicals(soln.Value);
-        // DS14-end
+        return solutionChanged;
     }
 
     private readonly record struct ScheduledMetabolizer(EntityUid Uid, uint Token); // DS14

@@ -193,14 +193,21 @@ namespace Content.Shared.Chemistry.Components
         {
             // sandbox forbids: [Conditional("DEBUG")]
 #if DEBUG
-            // Correct volume
-            DebugTools.Assert(Contents.Select(x => x.Quantity).Sum() == Volume);
+            // DS14-start: the LINQ version allocated 3-4 iterators/hash sets per
+            // validation. This is called for every reagent removal, including
+            // metabolism, so keep the same checks allocation-free.
+            FixedPoint2 total = FixedPoint2.Zero;
+            for (var i = 0; i < Contents.Count; i++)
+            {
+                var (reagent, quantity) = Contents[i];
+                DebugTools.Assert(quantity > FixedPoint2.Zero);
+                total += quantity;
 
-            // All reagents have at least some reagent present.
-            DebugTools.Assert(!Contents.Any(x => x.Quantity <= FixedPoint2.Zero));
+                for (var j = i + 1; j < Contents.Count; j++)
+                    DebugTools.Assert(reagent != Contents[j].Reagent);
+            }
 
-            // No duplicate reagents iDs
-            DebugTools.Assert(Contents.Select(x => x.Reagent).ToHashSet().Count == Contents.Count);
+            DebugTools.Assert(total == Volume);
 
             // If it isn't flagged as dirty, check heat capacity is correct.
             if (!_heatCapacityDirty)
@@ -210,6 +217,7 @@ namespace Content.Shared.Chemistry.Components
                 UpdateHeatCapacity(null);
                 DebugTools.Assert(MathHelper.CloseTo(_heatCapacity, cur, tolerance: 0.01));
             }
+            // DS14-end
 #endif
         }
 
@@ -520,7 +528,11 @@ namespace Content.Shared.Chemistry.Components
             if (toRemove.Quantity <= FixedPoint2.Zero)
                 return FixedPoint2.Zero;
 
-            List<int> reagentIndices = new List<int>();
+            // DS14-start: the old code allocated a list of matching indices on
+            // every call. Reagent lists are tiny and the list was only used to
+            // walk the contents back-to-front, so do two direct passes instead.
+            // The second pass still goes back-to-front, keeping RemoveSwap
+            // semantics and the original rounding order intact.
             int totalRemoveVolume = 0;
 
             for (var i = 0; i < Contents.Count; i++)
@@ -537,10 +549,8 @@ namespace Content.Shared.Chemistry.Components
                     if (reagent != toRemove.Reagent)
                         continue;
                 }
-                //We prepend instead of add to handle the Contents list back-to-front later down.
-                //It makes RemoveSwap safe to use.
+
                 totalRemoveVolume += quantity.Value;
-                reagentIndices.Insert(0, i);
             }
 
             if (totalRemoveVolume <= 0)
@@ -550,9 +560,20 @@ namespace Content.Shared.Chemistry.Components
             }
 
             FixedPoint2 removedQuantity = 0;
-            for (var i = 0; i < reagentIndices.Count; i++)
+            for (var i = Contents.Count - 1; i >= 0; i--)
             {
-                var (reagent, curQuantity) = Contents[reagentIndices[i]];
+                var (reagent, curQuantity) = Contents[i];
+
+                if (ignoreReagentData)
+                {
+                    if (reagent.Prototype != toRemove.Reagent.Prototype)
+                        continue;
+                }
+                else
+                {
+                    if (reagent != toRemove.Reagent)
+                        continue;
+                }
 
                 // This is set up such that integer rounding will tend to take more reagents.
                 var split = ((long)toRemove.Quantity.Value) * curQuantity.Value / totalRemoveVolume;
@@ -565,20 +586,21 @@ namespace Content.Shared.Chemistry.Components
                 if (newQuantity <= 0)
                 {
                     if (!preserveOrder)
-                        Contents.RemoveSwap(reagentIndices[i]);
+                        Contents.RemoveSwap(i);
                     else
-                        Contents.RemoveAt(reagentIndices[i]);
+                        Contents.RemoveAt(i);
 
                     Volume -= curQuantity;
                     removedQuantity += curQuantity;
                     continue;
                 }
 
-                Contents[reagentIndices[i]] = new ReagentQuantity(reagent, newQuantity);
+                Contents[i] = new ReagentQuantity(reagent, newQuantity);
                 Volume -= splitQuantity;
                 removedQuantity += splitQuantity;
             }
             ValidateSolution();
+            // DS14-end
 
             return removedQuantity;
         }
